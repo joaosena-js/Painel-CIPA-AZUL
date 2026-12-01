@@ -40,9 +40,11 @@ select id, 'Nome do responsável' from auth.users where email = 'email@exemplo.c
 ```
 
 6. Desative o cadastro público de contas nas configurações de autenticação do Supabase (opção de permitir novos usuários se inscreverem). Só quem você criar no passo 4 deve conseguir entrar.
-7. Em **Project Settings > API**, copie a **Project URL** e a chave **anon public** e cole em `public/config.js`.
+7. Copie para `public/config.js`:
+   - em `supabaseUrl`, a **Project URL** (`https://xxxx.supabase.co`), que aparece em **Project Settings > Data API** ou no botão **Connect**;
+   - em `supabaseAnonKey`, a **Publishable key** (`sb_publishable_...`), em **Project Settings > API Keys**.
 
-Nunca coloque a chave `service_role` no `config.js` nem em nenhum arquivo do site.
+Nunca coloque a **Secret key** (`sb_secret_...`) nem a antiga `service_role` no `config.js` ou em qualquer arquivo do site.
 
 ## 2. Publicar na Vercel
 
@@ -79,7 +81,7 @@ Toda alteração fica registrada na tabela `historico`.
 
 ## Segurança e dados
 
-- A chave anon do `config.js` é pública por natureza. Quem protege os dados são as permissões (RLS) do `schema.sql`: sem login de administrador ninguém grava.
+- A chave publishable do `config.js` é pública por natureza. Quem protege os dados são as permissões (RLS) do `schema.sql`: sem login de administrador ninguém grava.
 - A leitura do painel está liberada sem login, porque mostra só números por base. Para exigir login também na leitura, troque `to anon, authenticated` por `to authenticated` nas políticas de leitura do `schema.sql` (o painel então precisaria de tela de login).
 - O endereço da Vercel é público por padrão. Se o painel não puder ser aberto por qualquer pessoa, ative uma proteção de acesso em **Settings > Deployment Protection** e confira o que o plano da conta permite.
 - Confirme com a Azul (Segurança do Trabalho e TI) se os dados podem ficar no Supabase e na Vercel, que são serviços externos à empresa.
