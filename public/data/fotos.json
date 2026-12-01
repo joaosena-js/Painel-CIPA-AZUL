@@ -1,0 +1,72 @@
+[
+  {
+    "id": 10,
+    "apelido": "BSB",
+    "tema": "Comunicação de quase acidentes",
+    "semana": "2026-10-26",
+    "icone": "alerta"
+  },
+  {
+    "id": 6,
+    "apelido": "REC",
+    "tema": "Comunicação de quase acidentes",
+    "semana": "2026-10-26",
+    "icone": "alerta"
+  },
+  {
+    "id": 5,
+    "apelido": "BEL",
+    "tema": "Movimentação segura de equipamentos de rampa",
+    "semana": "2026-10-19",
+    "icone": "rampa"
+  },
+  {
+    "id": 9,
+    "apelido": "SSA",
+    "tema": "Proteção auditiva e ruído de aeronaves",
+    "semana": "2026-10-12",
+    "icone": "ruido"
+  },
+  {
+    "id": 4,
+    "apelido": "MAO",
+    "tema": "Proteção auditiva e ruído de aeronaves",
+    "semana": "2026-10-12",
+    "icone": "ruido"
+  },
+  {
+    "id": 3,
+    "apelido": "VCP",
+    "tema": "Ergonomia no manuseio de bagagens",
+    "semana": "2026-10-05",
+    "icone": "bagagem"
+  },
+  {
+    "id": 8,
+    "apelido": "GIG",
+    "tema": "Prevenção de FOD na pista e no pátio",
+    "semana": "2026-09-28",
+    "icone": "fod"
+  },
+  {
+    "id": 2,
+    "apelido": "MAO",
+    "tema": "Prevenção de FOD na pista e no pátio",
+    "semana": "2026-09-28",
+    "icone": "fod"
+  },
+  {
+    "id": 7,
+    "apelido": "FOR",
+    "tema": "Uso correto de EPIs no pátio",
+    "semana": "2026-09-21",
+    "icone": "epi"
+  },
+  {
+    "id": 1,
+    "apelido": "VCP",
+    "tema": "Uso correto de EPIs no pátio",
+    "semana": "2026-09-21",
+    "icone": "epi"
+  }
+]

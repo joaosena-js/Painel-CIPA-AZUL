@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Cadastro CIPA Azul</title>
+  <link rel="stylesheet" href="assets/admin.css">
+</head>
+
+<body>
+  <header class="topo">
+    <div class="marca">
+      <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5z" fill="#36B3EA" />
+        <path d="M8 12l3 3 5-6" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round" />
+      </svg>
+      <div><b>CIPA Azul</b><small>Cadastro de dados do painel</small></div>
+    </div>
+    <div class="topo-acoes">
+      <a href="./" class="btn btn-claro">Ver painel</a>
+      <span id="usuario" class="usuario" hidden></span>
+      <button type="button" id="sair" class="btn btn-claro" hidden>Sair</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="aviso" class="aviso" role="alert" hidden></div>
+
+    <section id="tela-login" class="cartao login" hidden>
+      <h1>Entrar</h1>
+      <p>Acesso restrito aos responsáveis pelo cadastro.</p>
+      <form id="form-login" novalidate>
+        <label>E-mail<input type="email" name="email" autocomplete="username" required></label>
+        <label>Senha<input type="password" name="senha" autocomplete="current-password" required></label>
+        <button type="submit" class="btn">Entrar</button>
+        <p class="erro" data-erro></p>
+      </form>
+    </section>
+
+    <section id="tela-config" class="cartao" hidden>
+      <h1>Configuração pendente</h1>
+      <p>Preencha <code>supabaseUrl</code> e <code>supabaseAnonKey</code> no arquivo <code>config.js</code> e publique de novo.
+        O passo a passo está no README do projeto.</p>
+    </section>
+
+    <section id="tela-app" hidden>
+      <nav class="abas" role="tablist" aria-label="Cadastros">
+        <button type="button" role="tab" data-aba="bases" class="on">Bases</button>
+        <button type="button" role="tab" data-aba="temas">Temas</button>
+        <button type="button" role="tab" data-aba="acoes">Ações</button>
+        <button type="button" role="tab" data-aba="forum">Fórum</button>
+        <button type="button" role="tab" data-aba="fotos">Fotos</button>
+        <button type="button" role="tab" data-aba="historico">Histórico</button>
+      </nav>
+
+      <!-- BASES -->
+      <section class="painel" data-painel="bases">
+        <div class="cartao">
+          <h2 data-titulo>Nova base</h2>
+          <form data-form="bases" novalidate>
+            <input type="hidden" name="id">
+            <fieldset class="grade">
+              <label>Sigla<input name="apelido" required maxlength="10" placeholder="Ex.: MAO"></label>
+              <label>Cidade<input name="cidade" required maxlength="80"></label>
+              <label>UF<select name="uf" required data-ufs></select></label>
+            </fieldset>
+            <fieldset class="tipo">
+              <legend>Tipo de CIPA</legend>
+              <label class="radio"><input type="radio" name="tipo" value="composta" checked> Composta (Eleitos + Indicados)</label>
+              <label class="radio"><input type="radio" name="tipo" value="designada"> Designado</label>
+            </fieldset>
+            <fieldset class="grade" data-tipo-campos="composta">
+              <label>Eleitos<input type="number" name="eleitos" min="0" step="1" value="10"></label>
+              <label>Indicados<input type="number" name="indicados" min="0" step="1" value="10"></label>
+              <label>Compostos<output name="compostos">20</output></label>
+            </fieldset>
+            <fieldset class="grade" data-tipo-campos="designada" hidden>
+              <label>Designados<input type="number" name="designados" min="1" step="1" value="1"></label>
+            </fieldset>
+            <fieldset class="grade">
+              <label>Latitude<input type="number" name="latitude" step="0.0001" min="-34" max="6" required placeholder="Ex.: -3.0386"></label>
+              <label>Longitude<input type="number" name="longitude" step="0.0001" min="-74" max="-28" required placeholder="Ex.: -60.0497"></label>
+              <label class="check"><input type="checkbox" name="ativa" checked> Base ativa no painel</label>
+            </fieldset>
+            <div class="botoes">
+              <button type="submit" class="btn">Salvar</button>
+              <button type="button" class="btn btn-claro" data-cancelar>Cancelar edição</button>
+            </div>
+            <p class="erro" data-erro></p>
+          </form>
+        </div>
+        <div class="cartao">
+          <h2>Bases cadastradas</h2>
+          <div class="tabela"><table data-lista="bases"></table></div>
+        </div>
+      </section>
+
+      <!-- TEMAS -->
+      <section class="painel" data-painel="temas" hidden>
+        <div class="cartao">
+          <h2 data-titulo>Novo tema</h2>
+          <form data-form="temas" novalidate>
+            <input type="hidden" name="id">
+            <fieldset class="grade">
+              <label>Semana (segunda-feira)<input type="date" name="semana" required></label>
+              <label class="largo">Tema<input name="tema" required maxlength="120"></label>
+              <label>Situação<select name="situacao" required>
+                  <option>Próximo</option>
+                  <option>Semana atual</option>
+                  <option>Realizado</option>
+                </select></label>
+            </fieldset>
+            <div class="botoes">
+              <button type="submit" class="btn">Salvar</button>
+              <button type="button" class="btn btn-claro" data-cancelar>Cancelar edição</button>
+            </div>
+            <p class="erro" data-erro></p>
+          </form>
+        </div>
+        <div class="cartao">
+          <h2>Temas cadastrados</h2>
+          <div class="tabela"><table data-lista="temas"></table></div>
+        </div>
+      </section>
+
+      <!-- ACOES -->
+      <section class="painel" data-painel="acoes" hidden>
+        <div class="cartao">
+          <h2 data-titulo>Registrar ações da semana</h2>
+          <form data-form="acoes" novalidate>
+            <input type="hidden" name="id">
+            <fieldset class="grade">
+              <label>Base<select name="base_id" required data-op-bases></select></label>
+              <label class="largo">Semana e tema<select name="semana" required data-op-temas></select></label>
+              <label>Ações realizadas<input type="number" name="quantidade" min="0" step="1" required></label>
+              <label>Fotos enviadas<input type="number" name="fotos" min="0" step="1" value="0" required></label>
+            </fieldset>
+            <div class="botoes">
+              <button type="submit" class="btn">Salvar</button>
+              <button type="button" class="btn btn-claro" data-cancelar>Cancelar edição</button>
+            </div>
+            <p class="erro" data-erro></p>
+          </form>
+        </div>
+        <div class="cartao">
+          <h2>Ações registradas</h2>
+          <div class="filtro"><label>Filtrar por base<select data-filtro-acoes data-op-bases data-com-todas></select></label></div>
+          <div class="tabela"><table data-lista="acoes"></table></div>
+        </div>
+      </section>
+
+      <!-- FORUM -->
+      <section class="painel" data-painel="forum" hidden>
+        <div class="cartao">
+          <h2 data-titulo>Nova reunião do Fórum</h2>
+          <form data-form="forum" novalidate>
+            <input type="hidden" name="id">
+            <fieldset class="grade">
+              <label>Data<input type="date" name="data" required></label>
+              <label class="largo">Pauta<input name="pauta" required maxlength="160"></label>
+              <label>Formato<select name="formato" required>
+                  <option>Online</option>
+                  <option>Presencial</option>
+                </select></label>
+              <label>Situação<select name="situacao" required>
+                  <option>Em planejamento</option>
+                  <option>Agendada</option>
+                  <option>Realizada</option>
+                </select></label>
+              <label>Bases presentes<input type="number" name="bases_presentes" min="0" step="1" disabled></label>
+            </fieldset>
+            <div class="botoes">
+              <button type="submit" class="btn">Salvar</button>
+              <button type="button" class="btn btn-claro" data-cancelar>Cancelar edição</button>
+            </div>
+            <p class="erro" data-erro></p>
+          </form>
+        </div>
+        <div class="cartao">
+          <h2>Reuniões cadastradas</h2>
+          <div class="tabela"><table data-lista="forum"></table></div>
+        </div>
+      </section>
+
+      <!-- FOTOS -->
+      <section class="painel" data-painel="fotos" hidden>
+        <div class="cartao">
+          <h2 data-titulo>Nova foto de destaque</h2>
+          <form data-form="fotos" novalidate>
+            <input type="hidden" name="id">
+            <fieldset class="grade">
+              <label>Base<select name="base_id" required data-op-bases></select></label>
+              <label class="largo">Semana e tema<select name="semana" required data-op-temas></select></label>
+              <label>Ícone (usado sem foto)<select name="icone">
+                  <option value="alerta">Alerta</option>
+                  <option value="epi">EPI</option>
+                  <option value="fod">FOD</option>
+                  <option value="bagagem">Bagagem</option>
+                  <option value="ruido">Ruído</option>
+                  <option value="rampa">Rampa</option>
+                </select></label>
+              <label class="largo">Imagem (JPG, PNG ou WEBP, até 5 MB)<input type="file" name="arquivo"
+                  accept="image/jpeg,image/png,image/webp"></label>
+            </fieldset>
+            <p class="dica">Use fotos sem rostos ou com autorização de uso de imagem das pessoas que aparecem.</p>
+            <div class="botoes">
+              <button type="submit" class="btn">Salvar</button>
+              <button type="button" class="btn btn-claro" data-cancelar>Cancelar edição</button>
+            </div>
+            <p class="erro" data-erro></p>
+          </form>
+        </div>
+        <div class="cartao">
+          <h2>Fotos cadastradas</h2>
+          <div class="tabela"><table data-lista="fotos"></table></div>
+        </div>
+      </section>
+
+      <!-- HISTORICO -->
+      <section class="painel" data-painel="historico" hidden>
+        <div class="cartao">
+          <h2>Últimas 100 alterações</h2>
+          <div class="tabela"><table data-lista="historico"></table></div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="config.js"></script>
+  <script src="assets/supabase-js-2.119.0.umd.js"></script>
+  <script src="assets/admin.js"></script>
+</body>
+
+</html>

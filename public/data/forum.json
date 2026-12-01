@@ -1,0 +1,50 @@
+[
+  {
+    "id": 1,
+    "data": "2026-08-12",
+    "pauta": "Abertura do Fórum e apresentação das bases",
+    "formato": "Online",
+    "situacao": "Realizada",
+    "bases_presentes": 14
+  },
+  {
+    "id": 2,
+    "data": "2026-09-16",
+    "pauta": "Indicadores de acidentes e quase acidentes",
+    "formato": "Online",
+    "situacao": "Realizada",
+    "bases_presentes": 13
+  },
+  {
+    "id": 3,
+    "data": "2026-10-14",
+    "pauta": "Resultados dos diálogos semanais do trimestre",
+    "formato": "Online",
+    "situacao": "Realizada",
+    "bases_presentes": 14
+  },
+  {
+    "id": 4,
+    "data": "2026-11-18",
+    "pauta": "Planejamento da SIPAT e campanhas de fim de ano",
+    "formato": "Online",
+    "situacao": "Agendada",
+    "bases_presentes": null
+  },
+  {
+    "id": 5,
+    "data": "2026-12-09",
+    "pauta": "Encerramento do ciclo e reconhecimento das bases",
+    "formato": "Presencial",
+    "situacao": "Agendada",
+    "bases_presentes": null
+  },
+  {
+    "id": 6,
+    "data": "2027-02-10",
+    "pauta": "Calendário do próximo ciclo",
+    "formato": "Online",
+    "situacao": "Em planejamento",
+    "bases_presentes": null
+  }
+]
