@@ -1,22 +1,25 @@
--- Dados de exemplo (fictícios) para testar o painel. Rode depois do schema.sql.
--- Para apagar: delete from fotos; delete from acoes; delete from forum; delete from temas; delete from bases;
+-- Dados de exemplo (fictícios) para testar o painel. Rode depois de municipios.sql e schema.sql.
+-- Não inclui fotos (elas são anexadas pela tela de cadastro, na aba Ações).
+-- Para apagar: delete from forum_bases; delete from forum; delete from acoes; delete from temas;
+--              delete from cipas; delete from bases;
 
-insert into public.bases (apelido, cidade, uf, eleitos, indicados, designados, latitude, longitude) values
-  ('VCP', 'Campinas', 'SP', 10, 10, 0, -23.007, -47.134),
-  ('CNF', 'Confins', 'MG', 10, 10, 0, -19.624, -43.972),
-  ('REC', 'Recife', 'PE', 10, 10, 0, -8.126, -34.923),
-  ('GRU', 'Guarulhos', 'SP', 10, 10, 0, -23.435, -46.473),
-  ('BEL', 'Belém', 'PA', 10, 10, 0, -1.379, -48.476),
-  ('POA', 'Porto Alegre', 'RS', 10, 10, 0, -29.994, -51.171),
-  ('SDU', 'Rio de Janeiro', 'RJ', 10, 10, 0, -22.91, -43.163),
-  ('CWB', 'Curitiba', 'PR', 10, 10, 0, -25.528, -49.176),
-  ('MAO', 'Manaus', 'AM', 10, 10, 0, -3.038, -60.05),
-  ('CGH', 'Congonhas', 'SP', 10, 10, 0, -23.626, -46.656),
-  ('BSB', 'Brasília', 'DF', 0, 0, 1, -15.869, -47.921),
-  ('SSA', 'Salvador', 'BA', 0, 0, 1, -12.909, -38.322),
-  ('FOR', 'Fortaleza', 'CE', 0, 0, 1, -3.776, -38.533),
-  ('GIG', 'Galeão', 'RJ', 0, 0, 1, -22.809, -43.244)
+insert into public.bases (apelido, municipio_id)
+select v.apelido, m.codigo_ibge from (values
+  ('VCP', 'Campinas', 'SP'), ('CNF', 'Confins', 'MG'), ('REC', 'Recife', 'PE'),
+  ('GRU', 'Guarulhos', 'SP'), ('BEL', 'Belém', 'PA'), ('POA', 'Porto Alegre', 'RS'),
+  ('SDU', 'Rio de Janeiro', 'RJ'), ('CWB', 'Curitiba', 'PR'), ('MAO', 'Manaus', 'AM'),
+  ('CGH', 'São Paulo', 'SP'), ('BSB', 'Brasília', 'DF'), ('SSA', 'Salvador', 'BA'),
+  ('FOR', 'Fortaleza', 'CE'), ('GIG', 'Rio de Janeiro', 'RJ')
+) as v(apelido, cidade, uf) join public.municipios m on m.nome = v.cidade and m.uf = v.uf
 on conflict (apelido) do nothing;
+
+insert into public.cipas (base_id, tipo, eleitos, indicados, designados)
+select b.id, 'composta', 10, 10, 0 from public.bases b
+where b.apelido in ('VCP', 'CNF', 'REC', 'GRU', 'BEL', 'POA', 'SDU', 'CWB', 'MAO', 'CGH')
+on conflict (base_id) do nothing;
+insert into public.cipas (base_id, tipo, designados)
+select b.id, 'designada', 1 from public.bases b where b.apelido in ('BSB', 'SSA', 'FOR', 'GIG')
+on conflict (base_id) do nothing;
 
 insert into public.temas (semana, tema, situacao) values
   ('2026-09-21', 'Uso correto de EPIs no pátio', 'Realizado'),
@@ -33,8 +36,10 @@ insert into public.temas (semana, tema, situacao) values
   ('2026-12-07', 'Primeiros socorros e acionamento de emergência', 'Próximo')
 on conflict (semana) do nothing;
 
-insert into public.acoes (base_id, semana, quantidade, fotos)
-select b.id, v.semana::date, v.qtd, v.fotos from (values
+-- Uma linha por ação: a quantidade abaixo vira N ações na semana
+insert into public.acoes (base_id, semana, data, descricao)
+select b.id, v.semana::date, v.semana::date + (n % 5), 'Diálogo de segurança ' || n
+from (values
   ('VCP', '2026-09-21', 4, 20),
   ('CNF', '2026-09-21', 2, 6),
   ('REC', '2026-09-21', 4, 12),
@@ -88,30 +93,23 @@ select b.id, v.semana::date, v.qtd, v.fotos from (values
   ('GRU', '2026-10-26', 1, 2),
   ('BEL', '2026-10-26', 3, 6),
   ('BSB', '2026-10-26', 4, 8)
-) as v(apelido, semana, qtd, fotos) join public.bases b on b.apelido = v.apelido
-on conflict (base_id, semana) do nothing;
+) as v(apelido, semana, qtd, fotos)
+join public.bases b on b.apelido = v.apelido
+cross join lateral generate_series(1, v.qtd) n
+where not exists (select 1 from public.acoes);
 
-insert into public.forum (data, pauta, formato, situacao, bases_presentes)
+insert into public.forum (data, pauta, formato, situacao)
 select * from (values
-  ('2026-08-12'::date, 'Abertura do Fórum e apresentação das bases', 'Online', 'Realizada', '14'::int),
-  ('2026-09-16'::date, 'Indicadores de acidentes e quase acidentes', 'Online', 'Realizada', '13'::int),
-  ('2026-10-14'::date, 'Resultados dos diálogos semanais do trimestre', 'Online', 'Realizada', '14'::int),
-  ('2026-11-18'::date, 'Planejamento da SIPAT e campanhas de fim de ano', 'Online', 'Agendada', null::int),
-  ('2026-12-09'::date, 'Encerramento do ciclo e reconhecimento das bases', 'Presencial', 'Agendada', null::int),
-  ('2027-02-10'::date, 'Calendário do próximo ciclo', 'Online', 'Em planejamento', null::int)
+  ('2026-08-12'::date, 'Abertura do Fórum e apresentação das bases', 'Online', 'Realizada'),
+  ('2026-09-16'::date, 'Indicadores de acidentes e quase acidentes', 'Online', 'Realizada'),
+  ('2026-10-14'::date, 'Resultados dos diálogos semanais do trimestre', 'Online', 'Realizada'),
+  ('2026-11-18'::date, 'Planejamento da SIPAT e campanhas de fim de ano', 'Online', 'Agendada'),
+  ('2026-12-09'::date, 'Encerramento do ciclo e reconhecimento das bases', 'Presencial', 'Agendada'),
+  ('2027-02-10'::date, 'Calendário do próximo ciclo', 'Online', 'Em planejamento')
 ) v where not exists (select 1 from public.forum);
 
-insert into public.fotos (base_id, semana, icone)
-select b.id, v.semana::date, v.icone from (values
-  ('VCP', '2026-09-21', 'epi'),
-  ('MAO', '2026-09-28', 'fod'),
-  ('VCP', '2026-10-05', 'bagagem'),
-  ('MAO', '2026-10-12', 'ruido'),
-  ('BEL', '2026-10-19', 'rampa'),
-  ('REC', '2026-10-26', 'alerta'),
-  ('FOR', '2026-09-21', 'epi'),
-  ('GIG', '2026-09-28', 'fod'),
-  ('SSA', '2026-10-12', 'ruido'),
-  ('BSB', '2026-10-26', 'alerta')
-) as v(apelido, semana, icone) join public.bases b on b.apelido = v.apelido
-where not exists (select 1 from public.fotos);
+-- Bases presentes nas reuniões realizadas (todas, menos uma na segunda reunião)
+insert into public.forum_bases (forum_id, base_id)
+select f.id, b.id from public.forum f cross join public.bases b
+where f.situacao = 'Realizada' and not (f.data = '2026-09-16' and b.apelido = 'GIG')
+on conflict (forum_id, base_id) do nothing;

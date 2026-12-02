@@ -2004,7 +2004,7 @@
           const meta = az.el('div', 'meta');
           meta.append(az.el('span', 'chip ' + chipCls, r.situacao), az.el('span', null, r.formato));
           li.append(az.el('span', 'dot'), az.el('span', 'dt', az.diaAno(r.data)), az.el('span', 'tx', r.pauta), meta);
-          if (r.bases_presentes) li.append(az.el('span', 'meta', `${r.bases_presentes} bases presentes`));
+          if (r.bases_presentes) { const pres = az.el('span', 'meta', `${r.bases_presentes} bases presentes`); if (r.bases) pres.title = r.bases; li.append(pres); }
           ol.append(li);
         });
       });
@@ -2083,7 +2083,7 @@
         if (d.status !== 'ok' || g.status !== 'ok') return;
         const tipoF = window.azTipo || 'composta';
         const tipoBase = new Map(g.data.map((b) => [b.apelido, b.tipo]));
-        const lista = d.data.filter((f) => tipoBase.get(f.apelido) === tipoF);
+        const lista = d.data.filter((f) => tipoBase.get(f.apelido) === tipoF).slice(0, 12); // as 12 mais recentes
         if (!lista.length) { box.append(az.el('p', 'az-vazio', 'Nenhuma foto registrada para este grupo de bases.')); return; }
         lista.forEach((f, i) => {
           const fig = az.el('figure', 'az-photo');

@@ -21,6 +21,7 @@
     <div class="topo-acoes">
       <a href="./" class="btn btn-claro">Ver painel</a>
       <span id="usuario" class="usuario" hidden></span>
+      <button type="button" id="trocar" class="btn btn-claro" hidden>Trocar senha</button>
       <button type="button" id="sair" class="btn btn-claro" hidden>Sair</button>
     </div>
   </header>
@@ -30,11 +31,28 @@
 
     <section id="tela-login" class="cartao login" hidden>
       <h1>Entrar</h1>
-      <p>Acesso restrito aos responsáveis pelo cadastro.</p>
+      <p>Acesso restrito. O usuário é criado pelo administrador.</p>
       <form id="form-login" novalidate>
-        <label>E-mail<input type="email" name="email" autocomplete="username" required></label>
+        <label>Usuário<input name="usuario" autocomplete="username" autocapitalize="none" spellcheck="false"
+            placeholder="nome.sobrenome" required></label>
         <label>Senha<input type="password" name="senha" autocomplete="current-password" required></label>
         <button type="submit" class="btn">Entrar</button>
+        <p class="erro" data-erro></p>
+      </form>
+    </section>
+
+    <section id="tela-troca" class="cartao login" hidden>
+      <h1>Criar nova senha</h1>
+      <p data-troca-texto>Você entrou com uma senha temporária. Crie a sua senha para continuar.</p>
+      <form id="form-troca" novalidate>
+        <input type="text" name="usuario" autocomplete="username" hidden>
+        <label>Nova senha<input type="password" name="nova" autocomplete="new-password" minlength="8" maxlength="72" required></label>
+        <label>Repita a nova senha<input type="password" name="repete" autocomplete="new-password" required></label>
+        <p class="dica">Pelo menos 8 caracteres, com letras e números.</p>
+        <div class="botoes">
+          <button type="submit" class="btn">Salvar nova senha</button>
+          <button type="button" class="btn btn-claro" data-voltar hidden>Voltar</button>
+        </div>
         <p class="erro" data-erro></p>
       </form>
     </section>
@@ -47,43 +65,32 @@
 
     <section id="tela-app" hidden>
       <nav class="abas" role="tablist" aria-label="Cadastros">
-        <button type="button" role="tab" data-aba="bases" class="on">Bases</button>
-        <button type="button" role="tab" data-aba="temas">Temas</button>
+        <button type="button" role="tab" data-aba="bases" data-admin>Bases</button>
+        <button type="button" role="tab" data-aba="cipas" data-admin>CIPA</button>
+        <button type="button" role="tab" data-aba="temas" data-admin>Temas</button>
         <button type="button" role="tab" data-aba="acoes">Ações</button>
-        <button type="button" role="tab" data-aba="forum">Fórum</button>
-        <button type="button" role="tab" data-aba="fotos">Fotos</button>
-        <button type="button" role="tab" data-aba="historico">Histórico</button>
+        <button type="button" role="tab" data-aba="forum" data-admin>Fórum</button>
+        <button type="button" role="tab" data-aba="usuarios" data-admin>Usuários</button>
+        <button type="button" role="tab" data-aba="historico" data-admin>Histórico</button>
       </nav>
 
       <!-- BASES -->
-      <section class="painel" data-painel="bases">
+      <section class="painel" data-painel="bases" hidden>
         <div class="cartao">
           <h2 data-titulo>Nova base</h2>
           <form data-form="bases" novalidate>
             <input type="hidden" name="id">
             <fieldset class="grade">
               <label>Sigla<input name="apelido" required maxlength="10" placeholder="Ex.: MAO"></label>
-              <label>Cidade<input name="cidade" required maxlength="80"></label>
               <label>UF<select name="uf" required data-ufs></select></label>
-            </fieldset>
-            <fieldset class="tipo">
-              <legend>Tipo de CIPA</legend>
-              <label class="radio"><input type="radio" name="tipo" value="composta" checked> Composta (Eleitos + Indicados)</label>
-              <label class="radio"><input type="radio" name="tipo" value="designada"> Designado</label>
-            </fieldset>
-            <fieldset class="grade" data-tipo-campos="composta">
-              <label>Eleitos<input type="number" name="eleitos" min="0" step="1" value="10"></label>
-              <label>Indicados<input type="number" name="indicados" min="0" step="1" value="10"></label>
-              <label>Compostos<output name="compostos">20</output></label>
-            </fieldset>
-            <fieldset class="grade" data-tipo-campos="designada" hidden>
-              <label>Designados<input type="number" name="designados" min="1" step="1" value="1"></label>
+              <label class="largo">Cidade<select name="municipio_id" required disabled>
+                  <option value="">Escolha a UF primeiro</option>
+                </select></label>
             </fieldset>
             <fieldset class="grade">
-              <label>Latitude<input type="number" name="latitude" step="0.0001" min="-34" max="6" required placeholder="Ex.: -3.0386"></label>
-              <label>Longitude<input type="number" name="longitude" step="0.0001" min="-74" max="-28" required placeholder="Ex.: -60.0497"></label>
               <label class="check"><input type="checkbox" name="ativa" checked> Base ativa no painel</label>
             </fieldset>
+            <p class="dica">A localização no mapa vem da cidade escolhida. A composição da CIPA é cadastrada na aba CIPA.</p>
             <div class="botoes">
               <button type="submit" class="btn">Salvar</button>
               <button type="button" class="btn btn-claro" data-cancelar>Cancelar edição</button>
@@ -94,6 +101,41 @@
         <div class="cartao">
           <h2>Bases cadastradas</h2>
           <div class="tabela"><table data-lista="bases"></table></div>
+        </div>
+      </section>
+
+      <!-- CIPA -->
+      <section class="painel" data-painel="cipas" hidden>
+        <div class="cartao">
+          <h2 data-titulo>Nova CIPA</h2>
+          <form data-form="cipas" novalidate>
+            <input type="hidden" name="id">
+            <fieldset class="grade">
+              <label>Base<select name="base_id" required data-op-cipa-bases></select></label>
+              <label>Tipo de CIPA<select name="tipo" required>
+                  <option value="">Selecione</option>
+                  <option value="composta">Composta (Eleitos + Indicados)</option>
+                  <option value="designada">Designado</option>
+                </select></label>
+            </fieldset>
+            <fieldset class="grade" data-tipo-campos="composta" hidden>
+              <label>Eleitos<input type="number" name="eleitos" min="0" step="1" inputmode="numeric"></label>
+              <label>Indicados<input type="number" name="indicados" min="0" step="1" inputmode="numeric"></label>
+              <label>Compostos<output name="compostos">0</output></label>
+            </fieldset>
+            <fieldset class="grade" data-tipo-campos="designada" hidden>
+              <label>Designados<input type="number" name="designados" min="1" step="1" value="1" inputmode="numeric"></label>
+            </fieldset>
+            <div class="botoes">
+              <button type="submit" class="btn">Salvar</button>
+              <button type="button" class="btn btn-claro" data-cancelar>Cancelar edição</button>
+            </div>
+            <p class="erro" data-erro></p>
+          </form>
+        </div>
+        <div class="cartao">
+          <h2>CIPAs cadastradas</h2>
+          <div class="tabela"><table data-lista="cipas"></table></div>
         </div>
       </section>
 
@@ -128,14 +170,26 @@
       <!-- ACOES -->
       <section class="painel" data-painel="acoes" hidden>
         <div class="cartao">
-          <h2 data-titulo>Registrar ações da semana</h2>
+          <h2 data-titulo>Registrar ação</h2>
           <form data-form="acoes" novalidate>
             <input type="hidden" name="id">
             <fieldset class="grade">
               <label>Base<select name="base_id" required data-op-bases></select></label>
               <label class="largo">Semana e tema<select name="semana" required data-op-temas></select></label>
-              <label>Ações realizadas<input type="number" name="quantidade" min="0" step="1" required></label>
-              <label>Fotos enviadas<input type="number" name="fotos" min="0" step="1" value="0" required></label>
+              <label>Data da ação<input type="date" name="data" required></label>
+              <label class="cheio">Descrição (opcional)<input name="descricao" maxlength="300"
+                  placeholder="Ex.: Diálogo com a equipe de rampa do turno da manhã"></label>
+            </fieldset>
+            <fieldset>
+              <legend>Fotos da ação</legend>
+              <div class="fotos-atuais" data-fotos-atuais hidden></div>
+              <label class="anexo">
+                <span class="btn btn-claro">Anexar fotos</span>
+                <input type="file" name="arquivos" accept="image/jpeg,image/png,image/webp" multiple>
+              </label>
+              <div class="fotos-novas" data-fotos-novas></div>
+              <p class="dica">Até 10 fotos por ação, JPG, PNG ou WEBP. Fotos grandes são reduzidas antes do envio.
+                Use fotos sem rostos ou com autorização de uso de imagem. Não escreva nomes de pessoas na descrição.</p>
             </fieldset>
             <div class="botoes">
               <button type="submit" class="btn">Salvar</button>
@@ -169,7 +223,15 @@
                   <option>Agendada</option>
                   <option>Realizada</option>
                 </select></label>
-              <label>Bases presentes<input type="number" name="bases_presentes" min="0" step="1" disabled></label>
+            </fieldset>
+            <fieldset data-presenca disabled>
+              <legend>Bases presentes <span data-presenca-total></span></legend>
+              <p class="dica" data-presenca-dica>Liberado quando a situação for Realizada.</p>
+              <div class="botoes mini">
+                <button type="button" class="btn btn-claro btn-mini" data-marcar="todas">Marcar todas</button>
+                <button type="button" class="btn btn-claro btn-mini" data-marcar="nenhuma">Desmarcar todas</button>
+              </div>
+              <div class="lista-bases" data-op-presenca></div>
             </fieldset>
             <div class="botoes">
               <button type="submit" class="btn">Salvar</button>
@@ -184,37 +246,41 @@
         </div>
       </section>
 
-      <!-- FOTOS -->
-      <section class="painel" data-painel="fotos" hidden>
+      <!-- USUARIOS -->
+      <section class="painel" data-painel="usuarios" hidden>
         <div class="cartao">
-          <h2 data-titulo>Nova foto de destaque</h2>
-          <form data-form="fotos" novalidate>
-            <input type="hidden" name="id">
+          <h2>Novo usuário</h2>
+          <form data-form="usuarios" novalidate>
             <fieldset class="grade">
-              <label>Base<select name="base_id" required data-op-bases></select></label>
-              <label class="largo">Semana e tema<select name="semana" required data-op-temas></select></label>
-              <label>Ícone (usado sem foto)<select name="icone">
-                  <option value="alerta">Alerta</option>
-                  <option value="epi">EPI</option>
-                  <option value="fod">FOD</option>
-                  <option value="bagagem">Bagagem</option>
-                  <option value="ruido">Ruído</option>
-                  <option value="rampa">Rampa</option>
+              <label>Nome<input name="nome" required maxlength="60" autocomplete="off"></label>
+              <label>Sobrenome<input name="sobrenome" required maxlength="60" autocomplete="off"></label>
+              <label>Perfil<select name="perfil">
+                  <option value="usuario">Usuário (registra ações e fotos)</option>
+                  <option value="administrador">Administrador (cadastra tudo e cria usuários)</option>
                 </select></label>
-              <label class="largo">Imagem (JPG, PNG ou WEBP, até 5 MB)<input type="file" name="arquivo"
-                  accept="image/jpeg,image/png,image/webp"></label>
             </fieldset>
-            <p class="dica">Use fotos sem rostos ou com autorização de uso de imagem das pessoas que aparecem.</p>
-            <div class="botoes">
-              <button type="submit" class="btn">Salvar</button>
-              <button type="button" class="btn btn-claro" data-cancelar>Cancelar edição</button>
-            </div>
+            <p class="dica">O usuário de login é gerado como nome.sobrenome (primeiro nome e último sobrenome, sem acentos).
+              A senha temporária aparece uma única vez. No primeiro acesso a pessoa cria a própria senha.</p>
+            <div class="botoes"><button type="submit" class="btn">Criar usuário</button></div>
             <p class="erro" data-erro></p>
           </form>
+          <div class="credencial" data-credencial hidden>
+            <p data-credencial-titulo></p>
+            <dl>
+              <dt>Usuário</dt><dd data-credencial-usuario></dd>
+              <dt>Senha temporária</dt><dd data-credencial-senha></dd>
+            </dl>
+            <div class="botoes">
+              <button type="button" class="btn btn-mini" data-copiar>Copiar usuário e senha</button>
+              <button type="button" class="btn btn-claro btn-mini" data-fechar-credencial>Já anotei</button>
+            </div>
+            <p class="dica">Entregue a senha diretamente à pessoa. Ela não fica salva em lugar nenhum e não aparece de novo.</p>
+          </div>
         </div>
         <div class="cartao">
-          <h2>Fotos cadastradas</h2>
-          <div class="tabela"><table data-lista="fotos"></table></div>
+          <h2>Usuários</h2>
+          <p class="dica">Depois de 5 senhas erradas seguidas o usuário é bloqueado. Para liberar, use Resetar senha.</p>
+          <div class="tabela"><table data-lista="usuarios"></table></div>
         </div>
       </section>
 
