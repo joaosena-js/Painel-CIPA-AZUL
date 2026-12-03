@@ -1403,7 +1403,7 @@
                 <path d="M4 20V12h4v8zM10 20V6h4v14zM16 20v-5h4v5z" fill="currentColor" />
               </svg>Ranking e mapa</button>
           </nav>
-          <div class="az-side-foot"><b>Ciclo 2026/2027</b>Gestão nacional da CIPA<a class="az-admin-link" href="admin.html">Área de cadastro</a></div>
+          <div class="az-side-foot"><b>Ciclo 2026/2027</b>Gestão nacional da CIPA<a class="az-admin-link" href="admin.html">Gestão de cadastros</a></div>
         </aside>
 
         <main class="az-main">
@@ -1414,17 +1414,17 @@
               <div class="az-destaques">
                 <div class="az-dest">
                   <small>Rede</small>
-                  <span><b data-draw="lead-bases" data-source="resumo" data-field="bases" data-row="0">—</b> bases ·
+                  <span><b data-draw="lead-bases" data-source="resumo" data-field="bases" data-row="0">—</b> bases,
                     <b data-draw="lead-total" data-source="resumo" data-field="total" data-row="0">—</b> cipeiros</span>
                 </div>
                 <div class="az-dest">
                   <small>Líder dos Compostos</small>
-                  <span><b data-draw="lead-top" data-source="ranking_compostas" data-field="apelido" data-row="0">—</b> ·
+                  <span><b data-draw="lead-top" data-source="ranking_compostas" data-field="apelido" data-row="0">—</b>, com
                     <b data-draw="lead-topn" data-source="ranking_compostas" data-field="acoes" data-row="0">—</b> ações</span>
                 </div>
                 <div class="az-dest">
                   <small>Líder dos Designados</small>
-                  <span><b data-draw="lead-top-d" data-source="ranking_designadas" data-field="apelido" data-row="0">—</b> ·
+                  <span><b data-draw="lead-top-d" data-source="ranking_designadas" data-field="apelido" data-row="0">—</b>, com
                     <b data-draw="lead-topn-d" data-source="ranking_designadas" data-field="acoes" data-row="0">—</b> ações</span>
                 </div>
               </div>
@@ -1614,7 +1614,7 @@
               </section>
               <section class="az-card" id="ranking">
                 <div class="az-head">
-                  <h2>Ranking das bases</h2><span class="az-legend">Ações · fotos</span>
+                  <h2>Ranking das bases</h2><span class="az-legend">Ações e fotos</span>
                 </div>
                 <p class="az-rank-nota" data-rank-nota>Bases com CIPA composta (20 pessoas: Eleitos + Indicados).</p>
                 <ol class="az-rank" data-draw="rank-lista" data-source="ranking_compostas ranking_designadas"></ol>
@@ -1889,7 +1889,7 @@
           { color: 'var(--az-navy2)', base: () => 0, top: (r) => Number(r.Eleitas) },
           { color: 'var(--az-blue)', base: (r) => Number(r.Eleitas), top: (r) => Number(r.Eleitas) + Number(r.Indicadas) }
         ],
-        tipTitle: (r) => `${r.apelido} · ${r.cidade}/${r.uf}`,
+        tipTitle: (r) => `${r.apelido} (${r.cidade}/${r.uf})`,
         tipLines: (r) => [[null, `Compostos: ${r.Compostas}`], ['var(--az-navy2)', `${r.Eleitas} Eleitos`], ['var(--az-blue)', `${r.Indicadas} Indicados`]]
       }));
 
@@ -1982,9 +1982,9 @@
         lbl.attr('pointer-events', 'none');
         gN.on('pointermove', (ev, n) => {
           tip.attr('hidden', null).html('');
-          tip.append('i').text(`${n.pos}º lugar · ${n.apelido}`);
+          tip.append('i').text(`${n.pos}º lugar: ${n.apelido}`);
           tip.append('div').text(`${n.cidade}/${n.uf}`);
-          tip.append('div').text(`${az.num(n.acoes)} ações · ${az.num(n.fotos)} fotos`);
+          tip.append('div').text(`${az.num(n.acoes)} ações e ${az.num(n.fotos)} fotos`);
           tip.append('div').text(`${n.total} cipeiros`);
           const [mx, my] = d3.pointer(ev, el);
           const tw = tip.node().offsetWidth;
@@ -2042,7 +2042,7 @@
           fill.style.width = (100 * r.acoes / max) + '%';
           track.append(fill);
           const val = az.el('span', 'val');
-          val.append(az.el('b', null, az.num(r.acoes)), document.createTextNode(` · ${az.num(r.fotos)} fotos`));
+          val.append(az.el('b', null, az.num(r.acoes)), document.createTextNode(` (${az.num(r.fotos)} fotos)`));
           li.append(az.el('span', 'pos', String(i + 1)), az.el('span', 'base', r.apelido), track, val);
           ol.append(li);
         });
@@ -2097,7 +2097,7 @@
             fig.append(img);
             const cap = az.el('figcaption');
             cap.style.display = 'flex'; cap.style.flexDirection = 'column'; cap.style.gap = '2px';
-            cap.append(az.el('b', null, `${f.apelido} · ${az.dia(f.semana)}`), az.el('span', null, f.tema));
+            cap.append(az.el('b', null, `${f.apelido}, semana de ${az.dia(f.semana)}`), az.el('span', null, f.tema));
             fig.append(cap);
             box.append(fig);
             return;
@@ -2116,7 +2116,7 @@
           svg.append('text').attr('x', 27).attr('y', 19.5).attr('text-anchor', 'middle').attr('font-size', 9).attr('font-weight', 700).attr('fill', '#0A2A66').text(f.apelido);
           const cap = az.el('figcaption');
           cap.style.display = 'flex'; cap.style.flexDirection = 'column'; cap.style.gap = '2px';
-          cap.append(az.el('b', null, `${f.apelido} · ${az.dia(f.semana)}`), az.el('span', null, f.tema));
+          cap.append(az.el('b', null, `${f.apelido}, semana de ${az.dia(f.semana)}`), az.el('span', null, f.tema));
           fig.append(cap);
           box.append(fig);
         });

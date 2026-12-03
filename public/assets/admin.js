@@ -123,13 +123,15 @@
     if (!data) { aviso('Seu login não tem perfil cadastrado. Peça ao administrador para criar o seu usuário.'); return; }
     if (!data.ativo || data.bloqueado_em) { aviso('Seu usuário está bloqueado ou desativado. Procure o administrador.'); await sb.auth.signOut(); return; }
     estado.perfil = data;
-    $('#usuario').textContent = `${data.nome} ${data.sobrenome} (${data.usuario}${data.perfil === 'administrador' ? ', administrador' : ''})`;
+    $('#usuario').textContent = `${data.nome} ${data.sobrenome}`;
+    $('#perfil-usuario').textContent = `${data.perfil === 'administrador' ? 'Administrador' : 'Usuário'} | ${data.usuario}`;
+    $('#avatar').textContent = (data.nome[0] + data.sobrenome[0]).toUpperCase();
     if (data.troca_senha) { abrirTroca(true); return; }
 
-    $$('.abas [data-admin]').forEach((b) => { b.hidden = !ehAdmin(); });
+    $$('#menu [data-admin]').forEach((b) => { b.hidden = !ehAdmin(); });
     mostrar('app');
     await carregarTudo();
-    const ativa = $('.abas button.on:not([hidden])') || $('.abas button:not([hidden])');
+    const ativa = $('#menu .on:not([hidden])') || $('#menu [data-aba]:not([hidden])');
     trocarAba(ativa.dataset.aba);
   }
 
@@ -171,7 +173,7 @@
   }
 
   function preencherOpcoes() {
-    const rotulo = (b) => `${b.apelido} · ${b.cidade}/${b.uf}${b.ativa ? '' : ' (inativa)'}`;
+    const rotulo = (b) => `${b.apelido} (${b.cidade}/${b.uf})${b.ativa ? '' : ', inativa'}`;
     $$('[data-op-bases]').forEach((s) => {
       const atual = s.value;
       const todas = s.hasAttribute('data-com-todas');
@@ -183,7 +185,7 @@
     $$('[data-op-temas]').forEach((s) => {
       const atual = s.value;
       s.replaceChildren(el('option', { value: '', text: 'Selecione' }),
-        ...estado.temas.map((t) => el('option', { value: t.semana, text: `${dataBR(t.semana)} · ${t.tema}` })));
+        ...estado.temas.map((t) => el('option', { value: t.semana, text: `Semana de ${dataBR(t.semana)}: ${t.tema}` })));
       s.value = atual;
     });
     opcoesCipaBases();
@@ -200,7 +202,7 @@
     const s = $('[data-op-cipa-bases]');
     const lista = baseFixa ? estado.bases.filter((b) => b.id === baseFixa) : estado.bases.filter((b) => !b.cipa_id);
     s.replaceChildren(el('option', { value: '', text: lista.length ? 'Selecione' : 'Todas as bases já têm CIPA' }),
-      ...lista.map((b) => el('option', { value: b.id, text: `${b.apelido} · ${b.cidade}/${b.uf}` })));
+      ...lista.map((b) => el('option', { value: b.id, text: `${b.apelido} (${b.cidade}/${b.uf})` })));
     s.disabled = !!baseFixa;
     if (baseFixa) s.value = baseFixa;
   }
@@ -290,7 +292,7 @@
             el('td', {}, el('span', { class: 'selo ' + cls, text: sit })),
             el('td', { text: dataHoraBR(u.ultimo_acesso) || 'Nunca' }),
             el('td', { class: 'acoes-linha' },
-              eu ? el('small', { text: 'Use "Trocar senha" no topo' }) : el('button', { type: 'button', class: 'btn btn-claro btn-mini', text: 'Resetar senha', onclick: () => resetarSenha(u) }),
+              eu ? el('small', { text: 'Altere pelo ícone de cadeado no topo' }) : el('button', { type: 'button', class: 'btn btn-claro btn-mini', text: 'Resetar senha', onclick: () => resetarSenha(u) }),
               eu ? '' : el('button', {
                 type: 'button', class: 'btn btn-claro btn-mini', text: u.perfil === 'administrador' ? 'Tornar usuário' : 'Tornar administrador',
                 onclick: () => alterarUsuario(u, { perfil: u.perfil === 'administrador' ? 'usuario' : 'administrador' })
@@ -322,9 +324,21 @@
         el('td', { text: nomeUsuario(h.usuario) || (h.usuario ? h.usuario.slice(0, 8) : '') }))), 'Nenhuma alteração registrada.');
   }
 
-  // ---------- abas ----------
+  // ---------- menu ----------
+  function menuMovel(abrir) {
+    $('#lateral').classList.toggle('aberta', abrir);
+    $('#abrir-menu').setAttribute('aria-expanded', abrir ? 'true' : 'false');
+  }
+
   function trocarAba(aba) {
-    $$('.abas button').forEach((x) => { x.classList.toggle('on', x.dataset.aba === aba); x.setAttribute('aria-selected', x.dataset.aba === aba ? 'true' : 'false'); });
+    $$('#menu [data-aba]').forEach((x) => {
+      const sel = x.dataset.aba === aba;
+      x.classList.toggle('on', sel);
+      if (sel) { x.setAttribute('aria-current', 'page'); $('#titulo-pagina').textContent = x.dataset.tituloPagina; $('#descricao-pagina').textContent = x.dataset.descricao; }
+      else x.removeAttribute('aria-current');
+    });
+    document.title = `${$('#titulo-pagina').textContent} | CIPA Azul`;
+    menuMovel(false);
     $$('[data-painel]').forEach((p) => { p.hidden = p.dataset.painel !== aba; });
     aviso('');
     if (aba === 'historico') desenharHistorico();
@@ -704,7 +718,10 @@
     $('#trocar').addEventListener('click', () => abrirTroca(false));
     $('#sair').addEventListener('click', () => sb.auth.signOut());
 
-    $$('.abas button').forEach((b) => b.addEventListener('click', () => trocarAba(b.dataset.aba)));
+    $$('#menu [data-aba]').forEach((b) => b.addEventListener('click', () => trocarAba(b.dataset.aba)));
+    $('[data-sair-troca]').addEventListener('click', () => sb.auth.signOut());
+    $('#abrir-menu').addEventListener('click', () => menuMovel(!$('#lateral').classList.contains('aberta')));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') menuMovel(false); });
 
     $$('[data-form]').forEach((f) => {
       if (f.dataset.form === 'usuarios') {
