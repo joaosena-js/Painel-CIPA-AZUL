@@ -23,6 +23,7 @@ public/                              tudo o que é publicado na Vercel
 supabase/municipios.sql              cidades do IBGE com latitude e longitude (rodar primeiro)
 supabase/schema.sql                  cria tabelas, regras, permissões, histórico e bucket de fotos
 supabase/migracao_v2.sql             atualiza um banco da versão 1 para a versão 2
+supabase/migracao_v3.sql             atualiza um banco da versão 2 para a versão 3 (perfis de acesso e horário do Fórum)
 supabase/functions/usuarios/         função de login, troca de senha e administração de usuários
 supabase/dados_exemplo.sql           dados fictícios para testar (opcional)
 ferramentas/                         modo antigo, sem banco: planilha + script que gera data/*.json
@@ -32,15 +33,16 @@ vercel.json                          publica a pasta public, sem build, com cabe
 ## 1. Criar o banco no Supabase
 
 1. Crie uma conta em supabase.com e um projeto novo (região São Paulo, se disponível). Guarde a senha do banco.
-2. Em **SQL Editor > New query**, rode `supabase/municipios.sql` e depois `supabase/schema.sql` (cole o conteúdo e clique em **Run**). Quem já tinha a versão 1 roda `municipios.sql` e depois `migracao_v2.sql`.
+2. Em **SQL Editor > New query**, rode `supabase/municipios.sql` e depois `supabase/schema.sql` (cole o conteúdo e clique em **Run**). Quem já tinha a versão 1 roda `municipios.sql`, `migracao_v2.sql` e `migracao_v3.sql`. Quem já tinha a versão 2 roda só `migracao_v3.sql`.
 3. (Opcional) Para testar com dados fictícios, rode também `supabase/dados_exemplo.sql`.
 4. Publique a função de usuários: **Edge Functions > Deploy a new function > Via Editor**, nome `usuarios`, cole o conteúdo de `supabase/functions/usuarios/index.ts` e publique. Depois, nos detalhes da função, desligue a verificação de JWT (opção "Verify JWT"), porque a própria função confere quem está logado.
 5. Crie o primeiro administrador: **Authentication > Users > Add user > Create new user**, com seu e-mail e uma senha, marcando **Auto Confirm User**. Depois rode no SQL Editor (trocando os dados):
 
 ```sql
-insert into public.perfis (user_id, usuario, email, nome, sobrenome, perfil, troca_senha)
-select id, 'nome.sobrenome', email, 'Nome', 'Sobrenome', 'administrador', false
-from auth.users where email = 'email@exemplo.com';
+insert into public.perfis (user_id, usuario, email, nome, sobrenome, perfil_id, troca_senha)
+select u.id, 'nome.sobrenome', u.email, 'Nome', 'Sobrenome', a.id, false
+from auth.users u, public.perfis_acesso a
+where u.email = 'email@exemplo.com' and a.administrador;
 ```
 
 6. Em **Authentication > Sign In / Providers**, desative **Allow new users to sign up**. Só o administrador cria usuários.
@@ -60,15 +62,17 @@ Depois disso, os dados são atualizados pela tela de cadastro, sem novo deploy. 
 
 ## 3. Usar a tela de cadastro
 
-### Perfis
+### Perfis de acesso
 
-- **Administrador**: cadastra bases, CIPA, temas, fórum e ações, cria usuários, reseta senhas e vê o histórico.
-- **Usuário**: registra ações com fotos e altera ou exclui só as ações que ele mesmo registrou.
+- **Administrador** (fixo): acesso a tudo, inclusive à tela **Perfis de acesso**.
+- **Usuário** (criado pela migração): registra ações com fotos e altera ou exclui só as ações que registrou.
+- O administrador cria outros perfis em **Perfis de acesso**, dando um nome e marcando as funcionalidades: Bases, CIPA, Temas semanais, Ações, Ações de todos, Fórum Nacional, Usuários e Histórico. O menu de cada pessoa mostra só o que o perfil dela libera, e o banco recusa gravações fora disso.
+- Um perfil em uso não pode ser excluído. Quem tem a funcionalidade Usuários mas não é Administrador não consegue dar o perfil Administrador nem alterar contas de Administrador.
 
 ### Login e senhas
 
-- O administrador cria o usuário na aba **Usuários** informando nome, sobrenome e perfil. O sistema gera o usuário `nome.sobrenome` (primeiro nome e último sobrenome, sem acentos; se já existir, recebe um número no final) e uma senha temporária, mostrada uma única vez.
-- No primeiro acesso, a pessoa entra com a senha temporária e é obrigada a criar a própria senha (mínimo de 8 caracteres, com letras e números). Enquanto não trocar, não consegue gravar nada.
+- O administrador cria o usuário na aba **Usuários** informando nome, sobrenome e perfil de acesso. O sistema gera o usuário `nome.sobrenome` (primeiro nome e último sobrenome, sem acentos; se já existir, recebe um número no final) e uma senha temporária no formato `Azul` + 4 números (ex.: `Azul4827`), mostrada uma única vez.
+- No primeiro acesso, a pessoa entra com a senha temporária e é obrigada a criar a própria senha (mínimo de 8 caracteres, com letras e números; a tela marca cada requisito enquanto a pessoa digita). Enquanto não trocar, não consegue gravar nada.
 - Depois de **5 senhas erradas seguidas** o usuário é bloqueado. O administrador usa **Resetar senha**, que gera uma nova senha temporária e retira o bloqueio.
 - **Desativar** impede o acesso sem apagar o histórico da pessoa.
 

@@ -1,4 +1,4 @@
-// Tela de cadastro do Painel CIPA Azul (versão 2).
+// Tela de cadastro do Painel CIPA Azul (versão 3).
 // Lê e grava no Supabase. As regras de negócio e as permissões estão no banco (schema.sql)
 // e na função "usuarios"; as validações daqui orientam quem preenche, não protegem.
 (() => {
@@ -13,7 +13,18 @@
   const MAX_FOTOS = 10;
   const LADO_MAX = 1600; // fotos maiores são reduzidas para no máximo 1600 px no lado maior
 
-  const estado = { perfil: null, bases: [], temas: [], acoes: [], forum: [], usuarios: [] };
+  // Funcionalidades que podem ser marcadas em um perfil de acesso (mesma lista do banco)
+  const FUNCIONALIDADES = [
+    ['bases', 'Bases', 'Cadastrar, editar e desativar bases'],
+    ['cipas', 'CIPA', 'Cadastrar a composição da CIPA de cada base'],
+    ['temas', 'Temas semanais', 'Cadastrar os temas dos diálogos'],
+    ['acoes', 'Ações', 'Registrar ações com fotos e alterar as próprias'],
+    ['acoes_todas', 'Ações de todos', 'Alterar e excluir ações registradas por qualquer pessoa'],
+    ['forum', 'Fórum Nacional', 'Cadastrar reuniões e marcar as bases presentes'],
+    ['usuarios', 'Usuários', 'Criar usuários, resetar senha, ativar e desativar'],
+    ['historico', 'Histórico', 'Consultar o histórico de alterações']
+  ];
+  const estado = { perfil: null, bases: [], temas: [], acoes: [], forum: [], usuarios: [], perfis: [] };
   const fotosAcao = { atuais: [], removidas: new Set(), novas: [] };
   let sb = null;
 
@@ -37,7 +48,11 @@
     clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 2600);
   };
   const aviso = (msg) => { const a = $('#aviso'); a.textContent = msg || ''; a.hidden = !msg; };
-  const ehAdmin = () => estado.perfil?.perfil === 'administrador';
+  const ehAdmin = () => !!estado.perfil?.acesso?.administrador;
+  // O Administrador tem todas as funcionalidades; "administrador" sozinho indica algo exclusivo dele
+  const pode = (f) => ehAdmin() || (f !== 'administrador' && (estado.perfil?.acesso?.permissoes || []).includes(f));
+  const podeAlgum = (lista) => lista.split(' ').some(pode);
+  const tabelaDe = (aba) => (aba === 'perfis' ? 'perfis_acesso' : aba);
 
   // Traduz erros do banco para mensagens que o usuário entende
   const MSG_RESTRICAO = {
@@ -48,7 +63,10 @@
     temas_semana_key: 'Já existe um tema cadastrado para esta semana.',
     temas_uma_semana_atual: 'Só pode haver um tema com situação "Semana atual". Mude o anterior para "Realizado" primeiro.',
     forum_presenca_so_realizada: 'Bases presentes só podem ser marcadas em reunião Realizada.',
-    acoes_descricao_check: 'A descrição pode ter no máximo 300 caracteres.'
+    acoes_descricao_check: 'A descrição pode ter no máximo 300 caracteres.',
+    perfis_acesso_nome_key: 'Já existe um perfil com este nome.',
+    perfis_acesso_nome_check: 'O nome do perfil precisa ter de 2 a 40 caracteres.',
+    perfis_perfil_id_fkey: 'Este perfil está em uso. Mude o perfil dos usuários que o usam antes de excluir.'
   };
   const traduzErro = (e) => {
     if (!e) return 'Erro desconhecido.';
@@ -90,15 +108,28 @@
   async function iniciar() {
     if (!cfg.supabaseUrl || !cfg.supabaseAnonKey || !window.supabase) {
       $('#tela-config').hidden = false;
+      pronto();
       return;
     }
     sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
     $('[data-ufs]').append(el('option', { value: '', text: 'Selecione' }), ...UFS.map((u) => el('option', { value: u, text: u })));
     ligarEventos();
+    $('[data-op-permissoes]').append(...FUNCIONALIDADES.map(([v, nome, desc]) => el('label', {},
+      el('input', { type: 'checkbox', name: 'permissoes', value: v }),
+      el('span', {}, el('b', { text: nome }), el('small', { text: desc })))));
     const { data } = await sb.auth.getSession();
     await aoMudarSessao(data.session);
+    pronto();
     // setTimeout evita chamar o banco dentro do próprio aviso de login (recomendação do Supabase)
     sb.auth.onAuthStateChange((_ev, sessao) => { setTimeout(() => aoMudarSessao(sessao), 0); });
+  }
+
+  // Tira a tela de carregamento quando a primeira tela estiver pronta
+  function pronto() {
+    const c = $('#carregando');
+    if (!c || c.classList.contains('saindo')) return;
+    c.classList.add('saindo');
+    setTimeout(() => c.remove(), 400);
   }
 
   let sessaoAtual = null;
@@ -115,7 +146,7 @@
     if (!logado) { estado.perfil = null; mostrar('login'); return; }
     mostrar(null);
 
-    const { data, error } = await sb.from('perfis').select('*').eq('user_id', sessao.user.id).maybeSingle();
+    const { data, error } = await sb.from('perfis').select('*, acesso:perfis_acesso(*)').eq('user_id', sessao.user.id).maybeSingle();
     if (error) {
       aviso(`Não foi possível carregar o seu perfil (${error.code || ''} ${error.message}). Confira se o schema.sql foi executado por completo.`);
       return;
@@ -124,14 +155,25 @@
     if (!data.ativo || data.bloqueado_em) { aviso('Seu usuário está bloqueado ou desativado. Procure o administrador.'); await sb.auth.signOut(); return; }
     estado.perfil = data;
     $('#usuario').textContent = `${data.nome} ${data.sobrenome}`;
-    $('#perfil-usuario').textContent = `${data.perfil === 'administrador' ? 'Administrador' : 'Usuário'} | ${data.usuario}`;
+    $('#perfil-usuario').textContent = `${data.acesso?.nome || 'Sem perfil'} | ${data.usuario}`;
     $('#avatar').textContent = (data.nome[0] + data.sobrenome[0]).toUpperCase();
     if (data.troca_senha) { abrirTroca(true); return; }
 
-    $$('#menu [data-admin]').forEach((b) => { b.hidden = !ehAdmin(); });
+    $$('#menu [data-permissao]').forEach((b) => { b.hidden = !podeAlgum(b.dataset.permissao); });
+    $$('#menu .menu-grupo').forEach((g) => {
+      let n = g.nextElementSibling, algum = false;
+      while (n && !n.classList.contains('menu-grupo')) { if (!n.hidden) algum = true; n = n.nextElementSibling; }
+      g.hidden = !algum;
+    });
     mostrar('app');
     await carregarTudo();
     const ativa = $('#menu .on:not([hidden])') || $('#menu [data-aba]:not([hidden])');
+    if (!ativa) {
+      $$('[data-painel]').forEach((p) => { p.hidden = true; });
+      $('#titulo-pagina').textContent = 'Sem funcionalidades liberadas';
+      aviso('Seu perfil de acesso não tem nenhuma funcionalidade liberada. Procure o administrador.');
+      return;
+    }
     trocarAba(ativa.dataset.aba);
   }
 
@@ -139,6 +181,9 @@
     const f = $('#form-troca');
     f.reset(); erroForm(f, '');
     f.elements.usuario.value = estado.perfil?.usuario || '';
+    $('[data-mostrar-senha]', f).checked = false;
+    ['nova', 'repete'].forEach((n) => { f.elements[n].type = 'password'; });
+    conferirRequisitos();
     $('[data-troca-texto]').textContent = obrigatoria
       ? 'Você entrou com uma senha temporária. Crie a sua senha para continuar.'
       : 'Crie uma nova senha para o seu usuário.';
@@ -153,20 +198,17 @@
       const consultas = [
         sb.from('cadastro_bases').select('*').order('apelido'),
         sb.from('temas').select('*').order('semana', { ascending: false }),
-        sb.from('acoes').select('*, acao_fotos(id, arquivo)').order('data', { ascending: false }).order('id', { ascending: false }).limit(500)
+        sb.from('acoes').select('*, acao_fotos(id, arquivo)').order('data', { ascending: false }).order('id', { ascending: false }).limit(500),
+        sb.from('perfis_acesso').select('*').order('administrador', { ascending: false }).order('nome'),
+        pode('forum') ? sb.from('forum').select('*, forum_bases(base_id)').order('data', { ascending: false }).order('horario', { ascending: false }) : null,
+        pode('usuarios') ? sb.from('perfis').select('*').order('usuario') : null
       ];
-      if (ehAdmin()) {
-        consultas.push(
-          sb.from('forum').select('*, forum_bases(base_id)').order('data', { ascending: false }),
-          sb.from('perfis').select('*').order('usuario')
-        );
-      }
-      const res = await Promise.all(consultas);
+      const res = await Promise.all(consultas.map((c) => c || Promise.resolve({ data: null })));
       for (const r of res) if (r.error) throw r.error;
-      const [b, t, a, f, u] = res;
-      Object.assign(estado, { bases: b.data, temas: t.data, acoes: a.data, forum: f?.data || [], usuarios: u?.data || [estado.perfil] });
+      const [b, t, a, pa, f, u] = res;
+      Object.assign(estado, { bases: b.data, temas: t.data, acoes: a.data, perfis: pa.data, forum: f.data || [], usuarios: u.data || [estado.perfil] });
       preencherOpcoes();
-      ['bases', 'cipas', 'temas', 'acoes', 'forum', 'usuarios'].forEach(desenhar);
+      ['bases', 'cipas', 'temas', 'acoes', 'forum', 'usuarios', 'perfis'].forEach(desenhar);
     } catch (e) {
       aviso('Não foi possível carregar os dados: ' + traduzErro(e));
     }
@@ -189,6 +231,11 @@
       s.value = atual;
     });
     opcoesCipaBases();
+    const sp = $('[data-op-perfis]');
+    const atualPerfil = sp.value;
+    sp.replaceChildren(el('option', { value: '', text: 'Selecione' }),
+      ...estado.perfis.filter((x) => ehAdmin() || !x.administrador).map((x) => el('option', { value: x.id, text: x.nome })));
+    sp.value = atualPerfil;
     const pres = $('[data-op-presenca]');
     const marcadas = new Set($$('input:checked', pres).map((i) => i.value));
     pres.replaceChildren(...estado.bases.filter((b) => b.ativa).map((b) => el('label', {},
@@ -212,7 +259,9 @@
   const nomeTema = (semana) => estado.temas.find((t) => t.semana === semana)?.tema || '';
   const nomeUsuario = (id) => estado.usuarios.find((u) => u.user_id === id)?.usuario || '';
   const urlFoto = (arquivo) => `${cfg.supabaseUrl}/storage/v1/object/public/fotos/${arquivo.split('/').map(encodeURIComponent).join('/')}`;
-  const podeEditarAcao = (a) => ehAdmin() || a.criado_por === estado.perfil?.user_id;
+  const podeEditarAcao = (a) => pode('acoes_todas') || (pode('acoes') && a.criado_por === estado.perfil?.user_id);
+  const nomePerfil = (id) => estado.perfis.find((x) => x.id === id)?.nome || '?';
+  const horaBR = (h) => (h ? h.slice(0, 5) : '');
 
   // ---------- listas ----------
   function tabela(tbl, cabecalho, linhas, vazio) {
@@ -220,6 +269,8 @@
     if (!linhas.length) { tbl.append(el('caption', { class: 'vazio', text: vazio })); return; }
     tbl.append(el('thead', {}, el('tr', {}, cabecalho.map(([t, cls]) => el('th', { class: cls || '', text: t })))));
     tbl.append(el('tbody', {}, linhas));
+    // Em telas estreitas cada linha vira um cartão; o rótulo vem do cabeçalho
+    linhas.forEach((tr) => [...tr.children].forEach((td, i) => { if (cabecalho[i]?.[0]) td.dataset.rotulo = cabecalho[i][0]; }));
   }
   const botoesLinha = (aba, reg, podeExcluir = true) => el('td', { class: 'acoes-linha' },
     el('button', { type: 'button', class: 'btn btn-claro btn-mini', text: 'Editar', onclick: () => editar(aba, reg) }),
@@ -273,8 +324,9 @@
           podeEditarAcao(a) ? botoesLinha('acoes', a) : el('td'))), 'Nenhuma ação registrada.');
     }
     if (aba === 'forum') {
-      tabela(tbl, [['Data'], ['Pauta'], ['Formato'], ['Situação'], ['Bases presentes'], ['']],
-        estado.forum.map((f) => el('tr', {}, el('td', { text: dataBR(f.data) }), el('td', { text: f.pauta }), el('td', { text: f.formato }),
+      tabela(tbl, [['Data'], ['Horário'], ['Pauta'], ['Formato'], ['Situação'], ['Bases presentes'], ['']],
+        estado.forum.map((f) => el('tr', {}, el('td', { text: dataBR(f.data) }), el('td', { text: horaBR(f.horario) || 'A definir' }),
+          el('td', { text: f.pauta }), el('td', { text: f.formato }),
           el('td', {}, el('span', { class: 'selo', text: f.situacao })),
           el('td', {}, f.situacao === 'Realizada'
             ? el('span', { title: f.forum_bases.map((x) => nomeBase(x.base_id)).sort().join(', '), text: `${f.forum_bases.length} de ${estado.bases.filter((b) => b.ativa).length}` })
@@ -282,26 +334,49 @@
           botoesLinha('forum', f))), 'Nenhuma reunião cadastrada.');
     }
     if (aba === 'usuarios') {
-      tabela(tbl, [['Usuário'], ['Nome'], ['Perfil'], ['Situação'], ['Último acesso'], ['']],
+      const adminIds = new Set(estado.perfis.filter((x) => x.administrador).map((x) => x.id));
+      tabela(tbl, [['Usuário'], ['Nome'], ['Perfil de acesso'], ['Situação'], ['Último acesso'], ['']],
         estado.usuarios.map((u) => {
           const [sit, cls] = situacaoUsuario(u);
           const eu = u.user_id === estado.perfil.user_id;
+          // Contas de Administrador só são alteradas por um Administrador
+          const bloqueada = eu || (adminIds.has(u.perfil_id) && !ehAdmin());
+          const seletor = el('select', { class: 'select-mini', 'aria-label': `Perfil de ${u.usuario}`, disabled: bloqueada },
+            estado.perfis.filter((x) => ehAdmin() || !x.administrador || x.id === u.perfil_id)
+              .map((x) => el('option', { value: x.id, text: x.nome })));
+          seletor.value = u.perfil_id;
+          seletor.addEventListener('change', async () => {
+            const ok = await alterarUsuario(u, { perfil_id: Number(seletor.value) });
+            if (!ok) seletor.value = u.perfil_id;
+          });
           return el('tr', {},
             el('td', {}, el('b', { text: u.usuario })), el('td', { text: `${u.nome} ${u.sobrenome}` }),
-            el('td', { text: u.perfil === 'administrador' ? 'Administrador' : 'Usuário' }),
+            el('td', {}, seletor),
             el('td', {}, el('span', { class: 'selo ' + cls, text: sit })),
             el('td', { text: dataHoraBR(u.ultimo_acesso) || 'Nunca' }),
             el('td', { class: 'acoes-linha' },
-              eu ? el('small', { text: 'Altere pelo ícone de cadeado no topo' }) : el('button', { type: 'button', class: 'btn btn-claro btn-mini', text: 'Resetar senha', onclick: () => resetarSenha(u) }),
-              eu ? '' : el('button', {
-                type: 'button', class: 'btn btn-claro btn-mini', text: u.perfil === 'administrador' ? 'Tornar usuário' : 'Tornar administrador',
-                onclick: () => alterarUsuario(u, { perfil: u.perfil === 'administrador' ? 'usuario' : 'administrador' })
-              }),
-              eu ? '' : el('button', {
+              eu ? el('small', { text: 'Altere a sua senha pelo ícone de cadeado no topo' }) : '',
+              bloqueada ? '' : el('button', { type: 'button', class: 'btn btn-claro btn-mini', text: 'Resetar senha', onclick: () => resetarSenha(u) }),
+              bloqueada ? '' : el('button', {
                 type: 'button', class: 'btn btn-mini ' + (u.ativo ? 'btn-perigo' : 'btn-claro'), text: u.ativo ? 'Desativar' : 'Ativar',
                 onclick: () => alterarUsuario(u, { ativo: !u.ativo })
               })));
         }), 'Nenhum usuário.');
+    }
+    if (aba === 'perfis') {
+      const uso = (id) => estado.usuarios.filter((u) => u.perfil_id === id).length;
+      const nomesF = Object.fromEntries(FUNCIONALIDADES.map(([v, n]) => [v, n]));
+      tabela(tbl, [['Perfil'], ['Funcionalidades'], ['Usuários', 'n'], ['']],
+        estado.perfis.map((x) => el('tr', {},
+          el('td', {}, el('b', { text: x.nome }), x.descricao ? el('small', { class: 'bloco', text: x.descricao }) : ''),
+          el('td', {}, x.administrador
+            ? el('span', { class: 'selo', text: 'Todas, inclusive perfis de acesso' })
+            : (x.permissoes.length
+              ? el('div', { class: 'selos' }, x.permissoes.map((v) => el('span', { class: 'selo', text: nomesF[v] || v })))
+              : el('span', { class: 'selo cinza', text: 'Nenhuma' }))),
+          el('td', { class: 'n', text: uso(x.id) }),
+          x.administrador ? el('td', { class: 'acoes-linha' }, el('small', { text: 'Perfil fixo' }))
+            : botoesLinha('perfis', x, uso(x.id) === 0))), 'Nenhum perfil cadastrado.');
     }
   }
 
@@ -313,10 +388,10 @@
       INSERT: 'Inclusão', UPDATE: 'Alteração', DELETE: 'Exclusão', CRIAR: 'Criação', RESETAR_SENHA: 'Senha resetada',
       ALTERAR: 'Alteração', BLOQUEIO: 'Bloqueio por senha errada', TROCA_SENHA: 'Troca de senha'
     };
-    const CAD = { bases: 'Bases', cipas: 'CIPA', temas: 'Temas', acoes: 'Ações', acao_fotos: 'Fotos', forum: 'Fórum', forum_bases: 'Presença no fórum', usuarios: 'Usuários' };
+    const CAD = { bases: 'Bases', cipas: 'CIPA', temas: 'Temas', acoes: 'Ações', acao_fotos: 'Fotos', forum: 'Fórum', forum_bases: 'Presença no fórum', usuarios: 'Usuários', perfis_acesso: 'Perfis de acesso' };
     const resumo = (h) => {
       const d = h.depois || h.antes || {};
-      return d.usuario || d.apelido || d.tema || d.pauta || (d.base_id ? nomeBase(d.base_id) + (d.data ? ` em ${dataBR(d.data)}` : '') : '') || d.arquivo || '';
+      return d.usuario || d.apelido || d.tema || d.pauta || d.nome || (d.base_id ? nomeBase(d.base_id) + (d.data ? ` em ${dataBR(d.data)}` : '') : '') || d.arquivo || '';
     };
     tabela(tbl, [['Quando'], ['Cadastro'], ['Operação'], ['Registro'], ['Usuário']],
       data.map((h) => el('tr', {}, el('td', { text: dataHoraBR(h.quando) }), el('td', { text: CAD[h.tabela] || h.tabela }),
@@ -348,7 +423,8 @@
   const formDe = (aba) => $(`[data-form="${aba}"]`);
   const TITULOS = {
     bases: ['Nova base', 'Editar base'], cipas: ['Nova CIPA', 'Editar CIPA'], temas: ['Novo tema', 'Editar tema'],
-    acoes: ['Registrar ação', 'Editar ação'], forum: ['Nova reunião do Fórum', 'Editar reunião']
+    acoes: ['Registrar ação', 'Editar ação'], forum: ['Nova reunião do Fórum', 'Editar reunião'],
+    perfis: ['Novo perfil de acesso', 'Editar perfil de acesso']
   };
 
   function limpar(aba) {
@@ -389,9 +465,14 @@
       desenharFotosAcao();
     } else if (aba === 'forum') {
       ['data', 'pauta', 'formato', 'situacao'].forEach((k) => { f.elements[k].value = reg[k]; });
+      f.elements.horario.value = horaBR(reg.horario);
       const presentes = new Set(reg.forum_bases.map((x) => String(x.base_id)));
       $$('[data-op-presenca] input').forEach((i) => { i.checked = presentes.has(i.value); });
       atualizarPresenca();
+    } else if (aba === 'perfis') {
+      f.elements.nome.value = reg.nome;
+      f.elements.descricao.value = reg.descricao || '';
+      $$('[name=permissoes]', f).forEach((i) => { i.checked = reg.permissoes.includes(i.value); });
     }
     f.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -550,7 +631,15 @@
     if (aba === 'forum') {
       if (!v.data) falta('Data');
       if (!v.pauta?.trim()) falta('Pauta');
-      return { data: v.data, pauta: v.pauta.trim(), formato: v.formato, situacao: v.situacao };
+      return { data: v.data, horario: v.horario || null, pauta: v.pauta.trim(), formato: v.formato, situacao: v.situacao };
+    }
+    if (aba === 'perfis') {
+      const nome = (v.nome || '').trim().replace(/\s+/g, ' ');
+      if (!nome) falta('Nome do perfil');
+      if (nome.length < 2) throw new Error('O nome do perfil precisa ter pelo menos 2 caracteres.');
+      const permissoes = $$('[name=permissoes]:checked', f).map((i) => i.value);
+      if (!permissoes.length) throw new Error('Marque pelo menos uma funcionalidade.');
+      return { nome, descricao: v.descricao?.trim() || null, permissoes };
     }
     return {};
   }
@@ -588,7 +677,8 @@
         if (res.error) throw res.error;
         if (realizada) await salvarPresenca(res.data.id, true, anteriores);
       } else {
-        const res = id ? await sb.from(aba).update(reg).eq('id', id).select().single() : await sb.from(aba).insert(reg).select().single();
+        const tab = tabelaDe(aba);
+        const res = id ? await sb.from(tab).update(reg).eq('id', id).select().single() : await sb.from(tab).insert(reg).select().single();
         if (res.error) throw res.error;
         if (aba === 'acoes') falhas = await salvarFotosAcao(res.data);
       }
@@ -609,10 +699,11 @@
       bases: `a base ${reg.apelido}`, cipas: `a CIPA da base ${reg.apelido} (a base sai do painel)`,
       temas: `o tema da semana ${dataBR(reg.semana)}`,
       acoes: `a ação de ${nomeBase(reg.base_id)} em ${dataBR(reg.data)}${reg.acao_fotos?.length ? ` e as ${reg.acao_fotos.length} fotos dela` : ''}`,
-      forum: `a reunião de ${dataBR(reg.data)}`
+      forum: `a reunião de ${dataBR(reg.data)}`,
+      perfis: `o perfil ${reg.nome}`
     };
     if (!window.confirm(`Confirma a exclusão de ${nomes[aba]}? Esta ação não pode ser desfeita.`)) return;
-    const { error } = await sb.from(aba).delete().eq('id', aba === 'cipas' ? reg.cipa_id : reg.id);
+    const { error } = await sb.from(tabelaDe(aba)).delete().eq('id', aba === 'cipas' ? reg.cipa_id : reg.id);
     if (error) { aviso('Não foi possível excluir: ' + traduzErro(error)); return; }
     if (aba === 'acoes' && reg.acao_fotos.length) await sb.storage.from('fotos').remove(reg.acao_fotos.map((x) => x.arquivo));
     aviso('');
@@ -634,9 +725,10 @@
     erroForm(f, '');
     const v = valores(f);
     if (!v.nome?.trim() || !v.sobrenome?.trim()) { erroForm(f, 'Informe nome e sobrenome.'); return; }
+    if (!v.perfil_id) { erroForm(f, 'Escolha o perfil de acesso.'); return; }
     const botao = $('button[type=submit]', f); botao.disabled = true;
     try {
-      const r = await chamarFuncao({ acao: 'criar', nome: v.nome, sobrenome: v.sobrenome, perfil: v.perfil });
+      const r = await chamarFuncao({ acao: 'criar', nome: v.nome, sobrenome: v.sobrenome, perfil_id: Number(v.perfil_id) });
       f.reset();
       mostrarCredencial(`Usuário criado: ${v.nome.trim()} ${v.sobrenome.trim()}`, r);
       await carregarTudo();
@@ -660,17 +752,37 @@
   }
 
   async function alterarUsuario(u, mudanca) {
-    const texto = 'perfil' in mudanca
-      ? `Mudar ${u.usuario} para ${mudanca.perfil === 'administrador' ? 'Administrador' : 'Usuário'}?`
-      : `${mudanca.ativo ? 'Ativar' : 'Desativar'} o usuário ${u.usuario}?${mudanca.ativo ? '' : ' Ele não consegue mais entrar, mas o histórico dele é mantido.'}`;
-    if (!window.confirm(texto)) return;
+    const texto = 'perfil_id' in mudanca
+      ? `Mudar o perfil de ${u.usuario} para ${nomePerfil(mudanca.perfil_id)}?`
+      : `${mudanca.ativo ? 'Ativar' : 'Desativar'} o usuário ${u.usuario}?${mudanca.ativo ? '' : ' A pessoa não consegue mais entrar, mas o histórico é mantido.'}`;
+    if (!window.confirm(texto)) return false;
     try {
       await chamarFuncao({ acao: 'alterar', user_id: u.user_id, ...mudanca });
       toast('Usuário alterado.');
       await carregarTudo();
+      return true;
     } catch (e) {
       aviso('Não foi possível alterar o usuário: ' + e.message);
+      return false;
     }
+  }
+
+  // ---------- requisitos da nova senha (marcados enquanto a pessoa digita) ----------
+  function conferirRequisitos() {
+    const f = $('#form-troca');
+    const nova = f.elements.nova.value, repete = f.elements.repete.value;
+    const req = {
+      tamanho: nova.length >= 8 && nova.length <= 72,
+      letra: /[A-Za-z]/.test(nova),
+      numero: /[0-9]/.test(nova),
+      iguais: nova.length > 0 && nova === repete
+    };
+    Object.entries(req).forEach(([k, ok]) => {
+      const li = $(`[data-req="${k}"]`, f);
+      li.classList.toggle('ok', ok);
+      li.setAttribute('aria-label', `${li.textContent}: ${ok ? 'atendido' : 'pendente'}`);
+    });
+    return Object.values(req).every(Boolean);
   }
 
   // ---------- eventos ----------
@@ -699,9 +811,10 @@
       const f = ev.target;
       const { nova, repete } = valores(f);
       erroForm(f, '');
-      if (!nova || nova.length < 8) { erroForm(f, 'A nova senha precisa ter pelo menos 8 caracteres.'); return; }
-      if (!/[A-Za-z]/.test(nova) || !/[0-9]/.test(nova)) { erroForm(f, 'A nova senha precisa ter letras e números.'); return; }
-      if (nova !== repete) { erroForm(f, 'As duas senhas não são iguais.'); return; }
+      if (!conferirRequisitos()) {
+        erroForm(f, nova !== repete && nova.length >= 8 ? 'As duas senhas não são iguais.' : 'A nova senha ainda não atende a todos os requisitos da lista.');
+        return;
+      }
       const botao = $('button[type=submit]', f); botao.disabled = true;
       try {
         await chamarFuncao({ acao: 'trocar_senha', nova });
@@ -713,6 +826,10 @@
       } finally {
         botao.disabled = false;
       }
+    });
+    ['nova', 'repete'].forEach((n) => $('#form-troca').elements[n].addEventListener('input', conferirRequisitos));
+    $('[data-mostrar-senha]').addEventListener('change', (e) => {
+      ['nova', 'repete'].forEach((n) => { $('#form-troca').elements[n].type = e.target.checked ? 'text' : 'password'; });
     });
     $('[data-voltar]').addEventListener('click', () => aoMudarSessao(sessaoAtual, true));
     $('#trocar').addEventListener('click', () => abrirTroca(false));

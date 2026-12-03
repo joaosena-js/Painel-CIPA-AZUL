@@ -1,6 +1,7 @@
 // Função "usuarios" (Supabase Edge Function)
 // Login por nome.sobrenome com limite de tentativas, troca da senha temporária
-// e administração de usuários (criar, resetar senha, mudar perfil, ativar/desativar).
+// e administração de usuários (criar, resetar senha, mudar perfil de acesso, ativar/desativar).
+// Quem pode administrar usuários: perfis com a funcionalidade "usuarios" (o Administrador tem todas).
 // Publicar com verify_jwt = false: a função confere o login de quem chama.
 import { createClient } from 'npm:@supabase/supabase-js@2.119.0';
 
@@ -45,16 +46,13 @@ function semAcento(v: string): string {
   return v.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z ]/g, '');
 }
 
+// Senha temporária fácil de ditar: "Azul" + 4 números (ex.: Azul4827).
+// Vale só até o primeiro acesso, quando a pessoa é obrigada a criar a própria senha,
+// e o bloqueio após 5 tentativas erradas impede que alguém fique testando combinações.
 function senhaTemporaria(): string {
-  const maius = 'ABCDEFGHJKLMNPQRSTUVWXYZ', minus = 'abcdefghijkmnpqrstuvwxyz', num = '23456789';
-  const todos = maius + minus + num;
-  const n = new Uint32Array(10);
+  const n = new Uint32Array(1);
   crypto.getRandomValues(n);
-  const c = Array.from(n, (x) => todos[x % todos.length]);
-  c[0] = maius[n[0] % maius.length];
-  c[4] = minus[n[4] % minus.length];
-  c[7] = num[n[7] % num.length];
-  return c.join('');
+  return 'Azul' + String(n[0] % 10000).padStart(4, '0');
 }
 
 function senhaValida(s: string): string | null {
@@ -73,15 +71,33 @@ async function quemChama(req: Request) {
   if (!token) throw new Recusa('Entre novamente.', 401);
   const { data, error } = await admin.auth.getUser(token);
   if (error || !data.user) throw new Recusa('Sessão expirada. Entre novamente.', 401);
-  const { data: p } = await admin.from('perfis').select('*').eq('user_id', data.user.id).maybeSingle();
+  const { data: p } = await admin.from('perfis').select(COM_PERFIL).eq('user_id', data.user.id).maybeSingle();
   if (!p || !p.ativo || p.bloqueado_em) throw new Recusa('Acesso não permitido.', 403);
   return p;
 }
 
-async function exigeAdmin(req: Request) {
+const COM_PERFIL = '*, acesso:perfis_acesso(id, nome, permissoes, administrador)';
+const ehAdministrador = (p: Record<string, any>) => !!p.acesso?.administrador;
+
+async function exigeGestaoUsuarios(req: Request) {
   const p = await quemChama(req);
-  if (p.perfil !== 'administrador' || p.troca_senha) throw new Recusa('Somente administradores podem fazer isso.', 403);
+  const pode = ehAdministrador(p) || (p.acesso?.permissoes ?? []).includes('usuarios');
+  if (!pode || p.troca_senha) throw new Recusa('Seu perfil não tem acesso à gestão de usuários.', 403);
   return p;
+}
+
+// Só o Administrador entrega ou mexe em contas com o perfil Administrador
+async function perfilEscolhido(quem: Record<string, any>, valor: unknown) {
+  const id = Number(valor);
+  if (!Number.isInteger(id) || id <= 0) throw new Recusa('Escolha o perfil de acesso.');
+  const { data } = await admin.from('perfis_acesso').select('id, nome, administrador').eq('id', id).maybeSingle();
+  if (!data) throw new Recusa('Perfil de acesso não encontrado.');
+  if (data.administrador && !ehAdministrador(quem)) throw new Recusa('Somente o Administrador pode dar o perfil Administrador.', 403);
+  return data;
+}
+
+function protegeAdministrador(quem: Record<string, any>, p: Record<string, any>) {
+  if (ehAdministrador(p) && !ehAdministrador(quem)) throw new Recusa('Somente o Administrador pode alterar contas de Administrador.', 403);
 }
 
 // ---------- ações ----------
@@ -145,10 +161,10 @@ async function nomeDeUsuario(nome: string, sobrenome: string): Promise<string> {
 }
 
 async function criar(req: Request, corpo: Record<string, unknown>) {
-  const quem = await exigeAdmin(req);
+  const quem = await exigeGestaoUsuarios(req);
   const nome = texto(corpo.nome), sobrenome = texto(corpo.sobrenome);
-  const perfil = corpo.perfil === 'administrador' ? 'administrador' : 'usuario';
   if (!nome || !sobrenome) throw new Recusa('Informe nome e sobrenome.');
+  const perfil = await perfilEscolhido(quem, corpo.perfil_id);
   const usuario = await nomeDeUsuario(nome, sobrenome);
   const email = `${usuario}@${DOMINIO_EMAIL}`;
   const senha = senhaTemporaria();
@@ -156,26 +172,27 @@ async function criar(req: Request, corpo: Record<string, unknown>) {
   const { data, error } = await admin.auth.admin.createUser({ email, password: senha, email_confirm: true });
   if (error || !data.user) throw new Recusa('Não foi possível criar o usuário: ' + (error?.message ?? ''));
   const { error: e2 } = await admin.from('perfis').insert({
-    user_id: data.user.id, usuario, email, nome, sobrenome, perfil, troca_senha: true,
+    user_id: data.user.id, usuario, email, nome, sobrenome, perfil_id: perfil.id, troca_senha: true,
   });
   if (e2) {
     await admin.auth.admin.deleteUser(data.user.id);
     throw new Recusa('Não foi possível criar o usuário: ' + e2.message);
   }
-  await historico(quem.user_id, 'CRIAR', { usuario, perfil });
+  await historico(quem.user_id, 'CRIAR', { usuario, perfil: perfil.nome });
   return { usuario, senha_temporaria: senha };
 }
 
 async function alvo(corpo: Record<string, unknown>) {
   const id = typeof corpo.user_id === 'string' ? corpo.user_id : '';
-  const { data: p } = await admin.from('perfis').select('*').eq('user_id', id).maybeSingle();
+  const { data: p } = await admin.from('perfis').select(COM_PERFIL).eq('user_id', id).maybeSingle();
   if (!p) throw new Recusa('Usuário não encontrado.', 404);
   return p;
 }
 
 async function resetar(req: Request, corpo: Record<string, unknown>) {
-  const quem = await exigeAdmin(req);
+  const quem = await exigeGestaoUsuarios(req);
   const p = await alvo(corpo);
+  protegeAdministrador(quem, p);
   const senha = senhaTemporaria();
   const { error } = await admin.auth.admin.updateUserById(p.user_id, {
     password: senha, ban_duration: p.ativo ? 'none' : BANIDO,
@@ -187,14 +204,18 @@ async function resetar(req: Request, corpo: Record<string, unknown>) {
 }
 
 async function alterar(req: Request, corpo: Record<string, unknown>) {
-  const quem = await exigeAdmin(req);
+  const quem = await exigeGestaoUsuarios(req);
   const p = await alvo(corpo);
+  protegeAdministrador(quem, p);
   const mudanca: Record<string, unknown> = {};
-  if (corpo.perfil === 'administrador' || corpo.perfil === 'usuario') mudanca.perfil = corpo.perfil;
-  if (typeof corpo.ativo === 'boolean') mudanca.ativo = corpo.ativo;
-  if (p.user_id === quem.user_id && (mudanca.perfil === 'usuario' || mudanca.ativo === false)) {
-    throw new Recusa('Você não pode tirar o próprio acesso de administrador nem se desativar.');
+  let nomePerfil: string | undefined;
+  if (corpo.perfil_id !== undefined) {
+    const perfil = await perfilEscolhido(quem, corpo.perfil_id);
+    mudanca.perfil_id = perfil.id;
+    nomePerfil = perfil.nome;
   }
+  if (typeof corpo.ativo === 'boolean') mudanca.ativo = corpo.ativo;
+  if (p.user_id === quem.user_id) throw new Recusa('Você não pode mudar o próprio perfil nem se desativar.');
   if (!Object.keys(mudanca).length) throw new Recusa('Nada para alterar.');
   if ('ativo' in mudanca) {
     const banir = mudanca.ativo === false || !!p.bloqueado_em;
@@ -203,7 +224,10 @@ async function alterar(req: Request, corpo: Record<string, unknown>) {
   }
   const { error } = await admin.from('perfis').update(mudanca).eq('user_id', p.user_id);
   if (error) throw new Recusa('Não foi possível alterar o usuário: ' + error.message);
-  await historico(quem.user_id, 'ALTERAR', { usuario: p.usuario, ...mudanca });
+  const registro: Record<string, unknown> = { usuario: p.usuario };
+  if (nomePerfil) registro.perfil = nomePerfil;
+  if ('ativo' in mudanca) registro.ativo = mudanca.ativo;
+  await historico(quem.user_id, 'ALTERAR', registro);
   return { ok: true };
 }
 
